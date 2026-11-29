@@ -1,112 +1,19 @@
-#!/usr/bin/env node
-// Render assets/profile.svg + 4 social badges with live tokscale data,
-// inlining the contribution snake from a local intermediate SVG.
+// Main profile card: a single 900×1100 SVG composition.
 // Visual language mirrors siki.moe (dark paper, violet accent, serif display).
 
-import fs from "node:fs";
-import path from "node:path";
+import { STACK, type StackCard, TOOLKIT, type ToolkitItem } from "../config.ts";
+import { esc } from "../svg.ts";
 
-const USER = "yousiki";
-const OUT = path.resolve("assets/profile.svg");
-const BADGE_DIR = path.resolve("assets/badges");
-const SNAKE_PATH = path.resolve("dist/snake.svg");
-
-async function fetchMetric(metric) {
-  const url = `https://tokscale.ai/api/badge/${USER}/svg?metric=${metric}`;
-  const res = await fetch(url, { headers: { "cache-control": "no-cache" } });
-  if (!res.ok) throw new Error(`fetch ${metric} → ${res.status}`);
-  const text = await res.text();
-  const match = text.match(/aria-label="Tokscale [^:]+:\s*([^"]+)"/);
-  if (!match) throw new Error(`could not parse ${metric} from badge SVG`);
-  return match[1].trim();
+export interface ProfileData {
+  tokens: string;
+  cost: string;
+  rank: string;
+  updatedAt: string;
+  /** Inner markup of the contribution snake SVG, or null when unavailable. */
+  snake: string | null;
 }
 
-async function readSnake() {
-  try {
-    return await fs.promises.readFile(SNAKE_PATH, "utf8");
-  } catch {
-    return null;
-  }
-}
-
-function extractSnakeBody(raw) {
-  if (!raw) return null;
-  const m = raw.match(/<svg[^>]*>([\s\S]*)<\/svg>/);
-  if (!m) return null;
-  // Scope CSS: snake SVG uses :root for CSS vars, which would bind to
-  // outer svg in a nested context. Rewrite to a class we control.
-  return m[1].replace(/:root\s*\{/g, ".sn-root{");
-}
-
-function abbrev(numStr) {
-  const n = Number(String(numStr).replace(/[^0-9.]/g, ""));
-  if (!Number.isFinite(n)) return "—";
-  if (n >= 1e9) return `${(n / 1e9).toFixed(n >= 1e10 ? 0 : 1)}B`;
-  if (n >= 1e6) return `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M`;
-  if (n >= 1e3) return `${(n / 1e3).toFixed(n >= 1e4 ? 1 : 2)}K`;
-  return n.toLocaleString("en-US");
-}
-
-function formatCost(s) {
-  const n = Number(String(s).replace(/[^0-9.]/g, ""));
-  if (!Number.isFinite(n)) return "—";
-  if (n >= 1000) return `$${(n / 1000).toFixed(2)}K`;
-  return `$${n.toFixed(2)}`;
-}
-
-function formatTokyoTimestamp(date) {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Tokyo",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).formatToParts(date).reduce((acc, p) => ((acc[p.type] = p.value), acc), {});
-  return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute} JST`;
-}
-
-function esc(s) {
-  return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-}
-
-async function main() {
-  const [tokensRaw, costRaw, rankRaw, snakeRaw] = await Promise.all([
-    fetchMetric("tokens"),
-    fetchMetric("cost"),
-    fetchMetric("rank"),
-    readSnake(),
-  ]);
-
-  const data = {
-    tokens: abbrev(tokensRaw),
-    cost: formatCost(costRaw),
-    rank: rankRaw.startsWith("#") ? rankRaw : `#${rankRaw}`,
-    updatedAt: formatTokyoTimestamp(new Date()),
-    snake: extractSnakeBody(snakeRaw),
-  };
-
-  console.log(`tokens=${data.tokens}  cost=${data.cost}  rank=${data.rank}  snake=${data.snake ? `inlined:${SNAKE_PATH}` : `missing:${SNAKE_PATH}`}`);
-
-  fs.mkdirSync(path.dirname(OUT), { recursive: true });
-  fs.writeFileSync(OUT, renderProfile(data));
-  console.log(`✓ wrote ${OUT} · ${fs.statSync(OUT).size} bytes`);
-
-  fs.mkdirSync(BADGE_DIR, { recursive: true });
-  const badges = [
-    { file: "website.svg",  label: "WEBSITE",     value: "siki.moe" },
-    { file: "linkedin.svg", label: "LINKEDIN",    value: "yousiki" },
-    { file: "scholar.svg",  label: "PUBLICATION", value: "google scholar" },
-    { file: "twitter.svg",  label: "TWITTER",     value: "@__yousiki__" },
-  ];
-  for (const b of badges) {
-    fs.writeFileSync(path.join(BADGE_DIR, b.file), renderBadge(b.label, b.value));
-  }
-  console.log(`✓ wrote ${badges.length} badges to ${BADGE_DIR}/`);
-}
-
-function renderProfile({ tokens, cost, rank, updatedAt, snake }) {
+export function renderProfile({ tokens, cost, rank, updatedAt, snake }: ProfileData): string {
   const W = 900;
   const H = 1100;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Siqi Yang (YouSiki) — PhD student by day, vibe coder by night · ${esc(tokens)} tokens / ${esc(cost)} / rank ${esc(rank)}" width="100%">
@@ -238,11 +145,9 @@ function renderProfile({ tokens, cost, rank, updatedAt, snake }) {
   <!-- ═════════ VIBE CODING STACK ═════════ -->
   <line x1="40" y1="450" x2="860" y2="450" stroke="#FFFFFF" stroke-opacity="0.09"/>
   <text x="40" y="478" class="mono faint" font-size="11" letter-spacing="2">02<tspan class="muted"> — VIBE CODING STACK</tspan></text>
-  <text x="844" y="478" class="mono faint" font-size="11" letter-spacing="1" text-anchor="end">3 · companions</text>
+  <text x="844" y="478" class="mono faint" font-size="11" letter-spacing="1" text-anchor="end">${STACK.length} · companions</text>
 
-  ${stackCard({ x: 40,  y: 504, delay: 0,     label: "primary agent", pre: "",        italic: "claude",   post: " code", caption: "best model so far",                 models: "fable · opus · sonnet" })}
-  ${stackCard({ x: 328, y: 504, delay: -0.93, label: "second brain",  pre: "",        italic: "codex",    post: "",      caption: "best consultant & reviewer",        models: "gpt-5.6 sol" })}
-  ${stackCard({ x: 624, y: 504, delay: -1.87, label: "first love",    pre: "oh-my-",  italic: "opencode", post: "",      caption: "favorite philosophy, open society", models: "glm · kimi · mimo" })}
+  ${STACK.map(stackCard).join("\n  ")}
   <line x1="312" y1="512" x2="312" y2="600" stroke="#FFFFFF" stroke-opacity="0.12" stroke-dasharray="2 4"/>
   <line x1="608" y1="512" x2="608" y2="600" stroke="#FFFFFF" stroke-opacity="0.12" stroke-dasharray="2 4"/>
 
@@ -251,7 +156,7 @@ function renderProfile({ tokens, cost, rank, updatedAt, snake }) {
   <text x="40" y="660" class="mono faint" font-size="11" letter-spacing="2">03<tspan class="muted"> — TOOLKIT</tspan></text>
   <text x="844" y="660" class="mono faint" font-size="11" letter-spacing="1" text-anchor="end">research · infra</text>
 
-  ${techStack({ y: 684 })}
+  ${techStack({ y: 684, items: TOOLKIT })}
 
   <!-- ═════════ CONTRIBUTION CANVAS ═════════ -->
   <line x1="40" y1="772" x2="860" y2="772" stroke="#FFFFFF" stroke-opacity="0.09"/>
@@ -269,7 +174,7 @@ function renderProfile({ tokens, cost, rank, updatedAt, snake }) {
 `;
 }
 
-function rotatingStar({ x, y, dur }) {
+function rotatingStar({ x, y, dur }: { x: number; y: number; dur: number }): string {
   return `
   <g transform="translate(${x},${y})">
     <path d="M0 -6 L1.6 -1.6 L6 0 L1.6 1.6 L0 6 L-1.6 1.6 L-6 0 L-1.6 -1.6 Z" class="accent">
@@ -278,7 +183,7 @@ function rotatingStar({ x, y, dur }) {
   </g>`;
 }
 
-function stackCard({ x, y, delay, label, pre, italic, post, caption, models }) {
+function stackCard({ x, y, delay, label, pre, italic, post, caption, models }: StackCard): string {
   return `
   <g transform="translate(${x},${y})">
     <circle cx="10" cy="10" r="5" class="accent">
@@ -294,30 +199,27 @@ function stackCard({ x, y, delay, label, pre, italic, post, caption, models }) {
   </g>`;
 }
 
-function techStack({ y }) {
-  const items = [
-    { name: "PyTorch",    sub: "deep learning" },
-    { name: "JAX",        sub: "leading edge" },
-    { name: "Triton",     sub: "custom kernels" },
-    { name: "Nix",        sub: "reproducible" },
-    { name: "Cloudflare", sub: "serverless infra" },
-  ];
+function techStack({ y, items }: { y: number; items: readonly ToolkitItem[] }): string {
   const cellW = 152;
   const gap = 12;
   const startX = 40;
   const rowH = 60;
   return `
   <g transform="translate(0,${y})" class="sans">
-    ${items.map((it, i) => `
+    ${items
+      .map(
+        (it, i) => `
     <g transform="translate(${startX + i * (cellW + gap)},0)">
       <rect width="${cellW}" height="${rowH}" rx="12" fill="#101014" stroke="#FFFFFF" stroke-opacity="0.09"/>
       <text x="${cellW / 2}" y="28" class="serif ink" font-size="20" font-weight="400" letter-spacing="-0.3" text-anchor="middle">${esc(it.name)}</text>
       <text x="${cellW / 2}" y="46" class="mono faint" font-size="10" letter-spacing="0.6" text-anchor="middle">${esc(it.sub)}</text>
-    </g>`).join("")}
+    </g>`,
+      )
+      .join("")}
   </g>`;
 }
 
-function snakeSection({ y, snake }) {
+function snakeSection({ y, snake }: { y: number; snake: string | null }): string {
   if (!snake) {
     return `
   <g transform="translate(40,${y + 30})">
@@ -329,32 +231,3 @@ function snakeSection({ y, snake }) {
     ${snake}
   </svg>`;
 }
-
-function renderBadge(label, value) {
-  // Total SVG width 196; inner rect width 180 centered with 8px padding
-  // on each side. When 4 badges sit adjacent, padding contributes a
-  // 16px visual gap between them, so they don't touch.
-  // 4 × 196 = 784, which fits GitHub's ~796px README content column.
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 196 52" role="img" aria-label="${esc(label)}: ${esc(value)}" width="196" height="52">
-  <defs>
-    <linearGradient id="bBg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#101014"/>
-      <stop offset="1" stop-color="#08080A"/>
-    </linearGradient>
-    <style>
-      .serif { font-family: "Instrument Serif", ui-serif, Georgia, serif; }
-      .mono  { font-family: "Geist Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
-    </style>
-  </defs>
-  <rect x="8" y="2" width="180" height="48" rx="10" fill="url(#bBg)" stroke="#B7A2FF" stroke-opacity="0.35"/>
-  <path d="M22 26 L24 20 L30 18 L24 16 L22 10 L20 16 L14 18 L20 20 Z" fill="#B7A2FF"/>
-  <text x="38" y="22" class="mono" fill="#9B9AA5" font-size="10" letter-spacing="1.4">${esc(label)}</text>
-  <text x="38" y="40" class="serif" fill="#F3F1ED" font-size="15" font-weight="400" letter-spacing="-0.2">${esc(value)}</text>
-</svg>
-`;
-}
-
-main().catch((e) => {
-  console.error(e);
-  process.exit(1);
-});

@@ -1,4 +1,4 @@
-name: Render profile SVG
+name: Render profile
 
 on:
   schedule:
@@ -7,7 +7,9 @@ on:
   push:
     branches: [main]
     paths:
-      - scripts/render-profile.mjs
+      - src/**
+      - package.json
+      - pnpm-lock.yaml
       - .github/workflows/render-profile.yaml
 
 permissions:
@@ -20,19 +22,25 @@ concurrency:
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
         with:
-          node-version: "22"
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
       - name: Generate dist/snake.svg
         uses: Platane/snk/svg-only@v3
         with:
           github_user_name: ${{ github.repository_owner }}
           outputs: dist/snake.svg?color_snake=%23F3F1ED&color_dots=%23161620,%232E2650,%23554A9B,%238672E0,%23B7A2FF
-      - name: Render assets/profile.svg
-        run: node scripts/render-profile.mjs
+
+      - name: Render assets
+        run: pnpm render
+
       - name: Commit if changed
         run: |
           git config user.name "yousiki-profile-bot"
