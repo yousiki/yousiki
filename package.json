@@ -1,0 +1,25 @@
+{
+  "name": "yousiki-profile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Generator for the yousiki GitHub profile card and badges",
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "render": "node src/cli.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "test": "node --test 'test/**/*.test.ts'",
+    "check": "pnpm typecheck && pnpm lint && pnpm test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.9",
+    "@types/node": "^22.20.7",
+    "typescript": "^7.0.2"
+  }
+}
