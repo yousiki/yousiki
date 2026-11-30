@@ -29,3 +29,30 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm biome ci .
       - run: pnpm test
+
+  # Dependabot minor/patch PRs are squash-merged once checks pass; majors stay open for review.
+  # A merge made with GITHUB_TOKEN does not trigger push workflows, so the profile render is
+  # dispatched explicitly.
+  automerge:
+    needs: check
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: write
+      pull-requests: write
+    steps:
+      - id: meta
+        uses: dependabot/fetch-metadata@v3
+      - if: steps.meta.outputs.update-type != 'version-update:semver-major'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.html_url }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          gh pr merge "$PR" --squash --delete-branch --match-head-commit "$HEAD"
+          gh workflow run render-profile.yaml --repo "$GITHUB_REPOSITORY" --ref main
