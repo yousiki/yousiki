@@ -48,7 +48,8 @@ Review a layout change with `git diff -- assets/`.
 | `ci.yaml`             | pull requests, pushes to `main`                         | typecheck, Biome, tests                                                                |
 | `render-profile.yaml` | every 6 hours, manual, pushes to `main` touching `src/` | generate the snake, render, commit `assets/` if anything besides the timestamp changed |
 
-Dependabot keeps GitHub Actions and dev dependencies current, monthly.
+Renovate (configured account-wide in `yousiki/renovate-config`) keeps GitHub Actions and dev dependencies current every
+Monday and merges each update once `ci.yaml` passes; the merge then triggers `render-profile.yaml` as usual.
 
 ## License
 
